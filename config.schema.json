@@ -2,7 +2,7 @@
   "pluginAlias": "ReolinkDoorbell",
   "pluginType": "platform",
   "singular": true,
-  "headerDisplay": "Exposes Reolink doorbell button presses as native HomeKit Doorbell accessories via the Baichuan protocol (port 9000). Requires a local username/password on the camera — the same ones used in the Reolink app.",
+  "headerDisplay": "Watches a Reolink doorbell for button presses over the Baichuan protocol (port 9000) and calls camera.ui's HTTP automation endpoint to ring it there \u2014 this plugin does not publish its own HomeKit accessory (see README for why). Requires the camera's local username/password (the same ones used in the Reolink app), and camera.ui's HTTP server enabled with 'doorbell: true' set on the matching camera.",
   "schema": {
     "type": "object",
     "properties": {
@@ -51,9 +51,182 @@
               "type": "integer",
               "default": 3,
               "description": "Guards against a single button press firing multiple rapid ring events."
+            },
+            "talkBackchannelPort": {
+              "title": "Two-Way Audio Bridge Port",
+              "type": "integer",
+              "default": 8555,
+              "description": "Local RTSP port implementing the actual Baichuan talk bridge. Internal - point camera.ui's returnAudioTarget at talkAnnounceShimPort instead, not this one."
+            },
+            "talkAnnounceShimPort": {
+              "title": "Two-Way Audio ANNOUNCE Shim Port",
+              "type": "integer",
+              "default": 8556,
+              "description": "Point camera.ui's returnAudioTarget at THIS port. ffmpeg's RTSP publish flow uses ANNOUNCE, which the bridge above doesn't implement; this shim translates it. See README."
+            },
+            "cameraUi": {
+              "type": "object",
+              "title": "camera.ui",
+              "properties": {
+                "host": {
+                  "title": "camera.ui Host",
+                  "type": "string",
+                  "default": "127.0.0.1",
+                  "required": true,
+                  "description": "Usually 127.0.0.1 if camera.ui runs in the same Homebridge instance."
+                },
+                "port": {
+                  "title": "camera.ui HTTP Port",
+                  "type": "integer",
+                  "required": true,
+                  "description": "The port set under camera.ui's platform config \"http\" block."
+                },
+                "cameraName": {
+                  "title": "Camera Name in camera.ui",
+                  "type": "string",
+                  "required": true,
+                  "description": "Must exactly match the camera's \"name\" in camera.ui's config, including spaces/capitalisation."
+                },
+                "ringRepeatCount": {
+                  "title": "Repeat Ring",
+                  "type": "integer",
+                  "default": 1,
+                  "description": "How many times to trigger the ring per press, like a traditional 2-3x chime."
+                },
+                "ringRepeatDelaySeconds": {
+                  "title": "Delay Between Repeats (seconds)",
+                  "type": "number",
+                  "default": 1.5
+                }
+              },
+              "required": [
+                "host",
+                "port",
+                "cameraName"
+              ]
+            },
+            "ringSensor": {
+              "type": "object",
+              "title": "Ring Sensor (optional)",
+              "description": "When set, publishes a HomeKit Contact Sensor that opens briefly on every ring, for use as an automation trigger.",
+              "properties": {
+                "name": {
+                  "title": "Accessory Name",
+                  "type": "string",
+                  "description": "Defaults to \"<doorbell name> Ring\" if left blank."
+                },
+                "openSeconds": {
+                  "title": "Stay Open For (seconds)",
+                  "type": "integer",
+                  "default": 3
+                }
+              }
+            },
+            "customAudio": {
+              "type": "object",
+              "title": "Custom Audio on Ring (optional)",
+              "description": "Plays an audio file through the doorbell's own speaker automatically on every ring, via the same talk mechanism as two-way audio.",
+              "properties": {
+                "filePath": {
+                  "title": "Audio File Path",
+                  "type": "string",
+                  "description": "Path on the Homebridge host to an audio file - any format ffmpeg reads (mp3, wav, m4a, etc)."
+                },
+                "volumeGainDb": {
+                  "title": "Volume Gain (dB)",
+                  "type": "number",
+                  "description": "Optional boost/cut, e.g. 6 for louder, -6 for quieter. Default 0."
+                }
+              },
+              "required": [
+                "filePath"
+              ]
             }
           },
-          "required": ["name", "host", "username", "password"]
+          "required": [
+            "name",
+            "host",
+            "username",
+            "password",
+            "cameraUi"
+          ]
+        }
+      },
+      "sirens": {
+        "title": "Siren switches",
+        "type": "array",
+        "description": "Each entry creates a HomeKit switch that sounds that device's siren. Use for the doorbell and any camera (e.g. Argus 4 Pro, Argus 3 E).",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "title": "Switch name",
+              "type": "string",
+              "required": true,
+              "placeholder": "Front Door Siren"
+            },
+            "host": {
+              "title": "Device IP",
+              "type": "string",
+              "required": true
+            },
+            "port": {
+              "title": "Baichuan port",
+              "type": "integer",
+              "default": 9000
+            },
+            "username": {
+              "title": "Username",
+              "type": "string",
+              "required": true,
+              "default": "admin"
+            },
+            "password": {
+              "title": "Password",
+              "type": "string",
+              "required": true
+            },
+            "channel": {
+              "title": "Channel",
+              "type": "integer",
+              "default": 0
+            },
+            "durationSeconds": {
+              "title": "Auto-off after (seconds, 0 = until switched off)",
+              "type": "integer",
+              "default": 10,
+              "minimum": 0
+            },
+            "transport": {
+              "title": "Transport",
+              "type": "string",
+              "default": "auto",
+              "oneOf": [
+                {
+                  "title": "Auto",
+                  "enum": [
+                    "auto"
+                  ]
+                },
+                {
+                  "title": "TCP (mains cameras)",
+                  "enum": [
+                    "tcp"
+                  ]
+                },
+                {
+                  "title": "UDP (battery cameras)",
+                  "enum": [
+                    "udp"
+                  ]
+                }
+              ]
+            },
+            "uid": {
+              "title": "UID (battery cameras, UDP only)",
+              "type": "string"
+            }
+          }
         }
       }
     }

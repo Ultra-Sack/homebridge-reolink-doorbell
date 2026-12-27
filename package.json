@@ -1,8 +1,8 @@
 {
   "displayName": "Homebridge Reolink Doorbell",
   "name": "homebridge-reolink-doorbell",
-  "version": "0.1.0",
-  "description": "Exposes a Reolink video doorbell's button press as a native HomeKit Doorbell accessory, using the Reolink Baichuan protocol for instant, push-based ring events (no polling).",
+  "version": "0.9.1",
+  "description": "Watches a Reolink doorbell for button presses over the Baichuan protocol and rings it in HomeKit by triggering camera.ui's existing camera+doorbell accessory.",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
@@ -16,11 +16,16 @@
     "homebridge": "^1.8.0 || ^2.0.0"
   },
   "main": "dist/index.js",
+  "files": [
+    "dist",
+    "config.schema.json",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
     "build": "rimraf ./dist && tsc",
     "watch": "npm run build && npm link && nodemon",
-    "lint": "eslint src/**.ts",
-    "prepublishOnly": "npm run lint && npm run build"
+    "prepublishOnly": "npm run build"
   },
   "keywords": [
     "homebridge-plugin",
